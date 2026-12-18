@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Flores pra Manu</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,500&display=swap" rel="stylesheet">
+<meta name="claude:search" content="Animação de um buquê de tulipas cor-de-rosa em pixels que se monta sozinho na tela, com papel kraft, laço de fita, pétalas caindo, raios de luz e uma borboleta azul que pousa nas flores. Abaixo, um painel mostra o código sendo digitado. Parece um presente digital, estilo pixel art 3D.">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body { display: flex; justify-content: center; align-items: center; }
+  #app {
+    padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); box-sizing: border-box;
+    position: relative; height: 100%; width: min(100vw, 56.25vh);
+    display: flex; flex-direction: column; background: #000;
+  }
+  #cena { flex: 1 1 66%; position: relative; min-height: 0; }
+  #tela { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #painel {
+    flex: 0 0 34%; background: #000; padding: 6px 14px 10px; box-sizing: border-box;
+    font: 10.5px/1.45 Menlo, Consolas, "DejaVu Sans Mono", "Courier New", monospace;
+    color: #d6d6d6; overflow: hidden; position: relative;
+  }
+  #rotulo { color: #f1f1f1; font: 12px/1.4 -apple-system, "Segoe UI", Roboto, sans-serif; margin-bottom: 8px; letter-spacing: .3px; }
+  #codigo { white-space: pre; margin: 0; }
+  .ln { color: #5d5d5d; display: inline-block; width: 30px; }
+  .kw { color: #c792ea; } .st { color: #c3e88d; } .nu { color: #f78c6c; }
+  .co { color: #676e7f; } .fn { color: #82aaff; }
+  body:not(.codigo) #painel { display: none; }
+  #msg {
+    position: absolute; left: 0; right: 0; bottom: 5%; padding: 0 24px; text-align: center;
+    font: italic 500 clamp(19px, 5.4vw, 26px)/1.45 "Cormorant Garamond", Georgia, serif;
+    color: #f6e6dc; text-shadow: 0 2px 14px rgba(0,0,0,.85); pointer-events: none;
+  }
+  #msg div { min-height: 1.45em; }
+  #msg .nome { font-size: 1.25em; margin-bottom: 4px; }
+  .codigo #msg { display: none; }
+  .cur { display: inline-block; width: 6px; height: 11px; background: #eee; vertical-align: -1px; }
+</style>
+</head>
+<body>
+<script>if (new URLSearchParams(location.search).has('codigo')) document.body.classList.add('codigo');</script>
+<div id="app">
+  <div id="cena"><canvas id="tela"></canvas><div id="msg"></div></div>
+  <div id="painel"><div id="rotulo"></div><pre id="codigo"></pre></div>
+</div>
+
+<script id="fonte">
+// ---------- buquê de tulipas em pixels ----------
+const TAU = Math.PI * 2;
+let semente = 11;
+function rnd() { semente = (semente * 16807) % 2147483647; return (semente - 1) / 2147483646; }
+function R(a, b) { return a + (b - a) * rnd(); }
+function mix(a, b, t) { return a + (b - a) * t; }
+function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+function suave(a, b, x) { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+function norm(x, y, z) { const l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; }
+function ruido(a, b) { return Math.sin(a * 37.1 + b * 11.7) * Math.sin(b * 23.3 - a * 5.1) * 0.5 + Math.sin(a * 91 + b * 57) * 0.25; }
+
+const pts = { x: [], y: [], z: [], nx: [], ny: [], nz: [], r: [], g: [], b: [], d: [], s: [] };
+function ponto(x, y, z, n, cor, atraso, brilho = 0) {
+  pts.x.push(x); pts.y.push(y); pts.z.push(z);
+  pts.nx.push(n[0]); pts.ny.push(n[1]); pts.nz.push(n[2]);
+  pts.r.push(cor[0]); pts.g.push(cor[1]); pts.b.push(cor[2]); pts.d.push(atraso); pts.s.push(brilho);
+}
+const ESP = 0.0092;               // espaçamento entre os pixels
+const LACO_Y = -0.55;             // altura do laço
+
+// ---------- papel kraft (cone) ----------
+function papel() {
+  for (let camada = 0; camada < 2; camada++) {
+    const topo = 0.62 + camada * 0.1;
+    const passos = Math.ceil((topo - LACO_Y) / ESP);
+    for (let i = 0; i <= passos; i++) {
+      const s = i / passos, y = mix(LACO_Y, topo, s);
+      const raio = 0.11 + (0.8 - camada * 0.08) * Math.pow(s, 0.85);
+      const n = Math.ceil(TAU * raio / ESP);
+      for (let j = 0; j < n; j++) {
+        const th = j / n * TAU + camada * 0.3, frente = Math.max(0, Math.cos(th));
+        const corte = 1 - (camada ? 0.42 : 0.3) * Math.pow(frente, 1.4) + 0.035 * Math.sin(5 * th) + 0.012 * ruido(th, 0);
+        if (s > corte) continue;
+        const dobra = Math.sin(7 * th + 2.5 * s + camada) + 0.35 * Math.sin(17 * th - 4 * s);
+        const amassa = ruido(th * 3, s * 4);
+        const rr = raio * (1 + 0.06 * dobra * s + 0.012 * amassa);
+        const t = (Math.cos(7 * th + 2.5 * s + camada) * 0.55 + 0.4 * Math.cos(17 * th - 4 * s)) * s + 0.25 * amassa;
+        const nn = norm(Math.sin(th) + t * Math.cos(th), -0.62, Math.cos(th) - t * Math.sin(th));
+        const borda = s > corte - 0.02 ? 1.14 : 1;
+        const tom = (0.9 + 0.08 * dobra * s + 0.05 * amassa + R(-0.025, 0.025)) * borda;
+        const base = camada ? [236, 226, 208] : [190, 158, 120];
+        ponto(rr * Math.sin(th), y, rr * Math.cos(th), nn,
+          base.map(c => c * tom), 0.7 + s * 1.3 + camada * 0.35, camada ? 0.15 : 0.05);
+      }
+    }
+  }
+  // parte de baixo do embrulho
+  const passos = Math.ceil(0.5 / ESP);
+  for (let i = 0; i <= passos; i++) {
+    const s = i / passos, y = mix(-1.05, LACO_Y, s);
+    const raio = 0.11 + 0.15 * Math.pow(1 - s, 1.2);
+    const n = Math.ceil(TAU * raio / ESP);
+    for (let j = 0; j < n; j++) {
+      const th = j / n * TAU, dobra = Math.sin(9 * th + s * 3) + 0.3 * ruido(th * 2, s * 3);
+      const rr = raio * (1 + 0.06 * dobra);
+      const t = 0.5 * Math.cos(9 * th + s * 3);
+      ponto(rr * Math.sin(th), y, rr * Math.cos(th), norm(Math.sin(th) + t * Math.cos(th), 0.3, Math.cos(th) - t * Math.sin(th)),
+        [194, 162, 124].map(c => c * (0.9 + 0.08 * dobra)), 0.4 + s * 0.4, 0.05);
+    }
+  }
+}
+
+// ---------- tulipas ----------
+const tulipas = [];
+function posicoes() {
+  tulipas.push({ p: [0, 1.0, 0.02] });
+  for (let k = 0; k < 5; k++) { const a = k / 5 * TAU + 0.4; tulipas.push({ p: [0.3 * Math.sin(a), 0.9, 0.3 * Math.cos(a)] }); }
+  for (let k = 0; k < 8; k++) { const a = k / 8 * TAU + 0.1; tulipas.push({ p: [0.56 * Math.sin(a), 0.74, 0.52 * Math.cos(a)] }); }
+  for (let k = 0; k < 5; k++) { const a = -0.9 + k * 0.45; tulipas.push({ p: [0.5 * Math.sin(a), 0.47, 0.66 * Math.cos(a)] }); }
+  tulipas.forEach((t, i) => {
+    t.eixo = norm(t.p[0] * 1.3 + R(-0.1, 0.1), 1.1, t.p[2] * 1.3 + R(-0.1, 0.1));
+    t.h = R(0.3, 0.34); t.w = R(0.16, 0.18); t.giro = R(0, TAU); t.atraso = 2.4 + i * 0.12;
+    t.tom = R(0.92, 1.05); t.claro = R(0, 0.3);
+  });
+}
+function tulipa(t) {
+  const a = t.eixo;
+  const b = norm(a[2], 0, -a[0] + 0.0001);
+  const c = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const base = [t.p[0] - a[0] * 0.12, t.p[1] - a[1] * 0.12, t.p[2] - a[2] * 0.12];
+  for (let k = 0; k < 6; k++) {
+    const fora = k % 2 === 0, a0 = k / 6 * TAU + t.giro, larg = fora ? 0.64 : 0.56;
+    const nv = Math.ceil(t.h / ESP * 1.1);
+    for (let iv = 0; iv <= nv; iv++) {
+      const v = iv / nv;
+      let raio = t.w * (0.32 + 1.05 * v - 0.6 * v * v) * (fora ? 1 : 0.88);
+      raio *= 1 - 0.1 * suave(0.75, 1, v);
+      const nu = Math.max(3, Math.ceil(2 * larg * raio / ESP * 1.1));
+      for (let iu = 0; iu <= nu; iu++) {
+        const u = iu / nu * 2 - 1;
+        if (v > 1 - 0.2 * u * u) continue;
+        const phi = a0 + u * larg, rr = raio * (1 + 0.07 * (1 - u * u));
+        const cs = Math.cos(phi), sn = Math.sin(phi);
+        const rad = [b[0] * cs + c[0] * sn, b[1] * cs + c[1] * sn, b[2] * cs + c[2] * sn];
+        const x = base[0] + a[0] * v * t.h + rad[0] * rr;
+        const y = base[1] + a[1] * v * t.h + rad[1] * rr;
+        const z = base[2] + a[2] * v * t.h + rad[2] * rr;
+        // cor: rosa forte no meio, borda clarinha, veios finos e base esverdeada
+        const borda = Math.min(1, Math.pow(Math.abs(u), 1.8) * 0.85 + suave(0.65, 1, v) * 0.5 + t.claro * 0.4);
+        const veio = Math.pow(1 - Math.abs(u), 8) * 0.22 + 0.06 * Math.max(0, Math.sin(u * 40 + v * 3));
+        let cor = [mix(240, 255, borda), mix(98, 216, borda), mix(132, 224, borda)].map(c0 => c0 * t.tom);
+        cor = cor.map((c0, i) => c0 * (1 - veio) + [170, 40, 84][i] * veio);
+        if (v < 0.18) cor = cor.map((c0, i) => mix([128, 150, 78][i], c0, suave(0, 0.18, v)));
+        const sombra = (fora ? 0.78 + 0.22 * suave(0, 0.45, v) : 0.62 + 0.3 * suave(0.1, 0.8, v));
+        cor = cor.map(c0 => Math.min(255, c0 * sombra));
+        ponto(x, y, z, norm(rad[0] - a[0] * 0.3, rad[1] - a[1] * 0.3, rad[2] - a[2] * 0.3),
+          cor, t.atraso + v * 0.5, 0.55);
+      }
+    }
+  }
+  // caule até o laço
+  const fim = [0, LACO_Y + 0.05, 0], n = 90;
+  for (let i = 0; i <= n; i++) {
+    const s = i / n;
+    const x = mix(base[0], fim[0], s), y = mix(base[1], fim[1], s), z = mix(base[2], fim[2], s);
+    for (let k = 0; k < 5; k++) {
+      const q = k / 5 * TAU;
+      ponto(x + 0.011 * Math.cos(q), y, z + 0.011 * Math.sin(q), norm(Math.cos(q), 0, Math.sin(q)),
+        [64, 120, 56], 0.2 + s * 0.3, 0.2);
+    }
+  }
+}
+
+// ---------- folhas ----------
+function folhas() {
+  for (let k = 0; k < 9; k++) {
+    const th = Math.PI * (0.55 + k / 8 * 0.9) + R(-0.1, 0.1), alto = R(0.95, 1.2);
+    const p0 = [0.5 * Math.sin(th), 0.35, 0.5 * Math.cos(th)];
+    const p1 = [0.95 * Math.sin(th), alto, 0.95 * Math.cos(th)];
+    const lado = norm(Math.cos(th), 0, -Math.sin(th));
+    const n = Math.ceil(1.0 / ESP);
+    for (let i = 0; i <= n; i++) {
+      const s = i / n, curva = Math.sin(s * Math.PI) * 0.12;
+      const cx = mix(p0[0], p1[0], s) * (1 - curva), cy = mix(p0[1], p1[1], s), cz = mix(p0[2], p1[2], s) * (1 - curva);
+      const w = 0.075 * Math.pow(Math.sin(Math.PI * Math.min(1, s * 1.05)), 0.7);
+      const m = Math.ceil(2 * w / ESP);
+      for (let j = 0; j <= m; j++) {
+        const u = m ? j / m * 2 - 1 : 0;
+        const g = mix(0.72, 1.12, s) * (1 - 0.22 * Math.abs(u)) * (Math.abs(u) < 0.08 ? 1.18 : 1);
+        ponto(cx + lado[0] * u * w, cy + 0.02 * u * u, cz + lado[2] * u * w,
+          norm(Math.sin(th) + lado[0] * u * 0.6, 0.4, Math.cos(th) + lado[2] * u * 0.6),
+          [58 * g, 122 * g, 56 * g], 2.0 + s * 0.6, 0.45);
+      }
+    }
+  }
+}
+
+// ---------- florzinhas brancas ----------
+function mosquitinhos() {
+  for (let i = 0; i < 160; i++) {
+    const th = R(0, TAU), fi = R(0.05, 1.15), rr = R(0.78, 0.9);
+    const cx = rr * Math.sin(fi) * Math.sin(th), cy = 0.18 + rr * Math.cos(fi), cz = rr * Math.sin(fi) * Math.cos(th);
+    if (cy < 0.55) continue;
+    for (let k = 0; k < 7; k++) {
+      ponto(cx + R(-0.018, 0.018), cy + R(-0.018, 0.018), cz + R(-0.018, 0.018), norm(cx, cy, cz),
+        rnd() < 0.2 ? [236, 222, 140] : [252, 248, 238], 4.6 + R(0, 0.6), 0.3);
+    }
+  }
+}
+
+// ---------- laço de fita ----------
+function laco() {
+  const rosa = [232, 140, 160];
+  for (let i = 0; i < 120; i++) {
+    const th = i / 120 * TAU;
+    for (let k = 0; k < 10; k++) {
+      ponto(0.125 * Math.sin(th), LACO_Y - 0.045 + k * 0.009, 0.125 * Math.cos(th),
+        norm(Math.sin(th), 0, Math.cos(th)), rosa, 5.0, 0.6);
+    }
+  }
+  for (const lado of [-1, 1]) {
+    for (let i = 0; i < 220; i++) {
+      const t = i / 220 * TAU;
+      const cx = lado * (0.19 + 0.17 * Math.cos(t)), cy = LACO_Y + 0.03 + 0.09 * Math.sin(t) + 0.03 * Math.cos(t);
+      for (let k = 0; k < 9; k++) {
+        const w = (k / 8 - 0.5) * 0.09;
+        const sombra = 0.74 + 0.26 * Math.cos(t);
+        ponto(cx, cy + w * 0.3, 0.16 + w, norm(Math.cos(t) * lado * 0.5, Math.sin(t) * 0.5, 0.8),
+          rosa.map(c => c * sombra), 5.1, 0.6);
+      }
+    }
+    for (let i = 0; i <= 70; i++) {
+      const s = i / 70;
+      const cx = lado * (0.02 + 0.24 * s) + 0.025 * Math.sin(s * 9), cy = LACO_Y - 0.03 - 0.5 * s;
+      for (let k = 0; k < 7; k++) {
+        const w = (k / 6 - 0.5) * 0.055;
+        if (s > 0.94 && Math.abs(w) < 0.01) continue;
+        ponto(cx + w * 0.6, cy, 0.15 + w * 0.3, norm(lado * 0.2 + Math.cos(s * 9) * 0.3, 0, 1),
+          rosa.map(c => c * (0.8 + 0.2 * Math.sin(s * 9))), 5.2, 0.6);
+      }
+    }
+  }
+}
+
+papel(); posicoes(); tulipas.forEach(tulipa); folhas(); mosquitinhos(); laco();
+
+// cada pixel nasce espalhado e voa até o seu lugar
+const N = pts.x.length;
+const A = k => Float32Array.from(pts[k]);
+const TX = A('x'), TY = A('y'), TZ = A('z'), NX = A('nx'), NY = A('ny'), NZ = A('nz');
+const CR = A('r'), CG = A('g'), CB = A('b'), DL = A('d'), BR = A('s');
+const SX = new Float32Array(N), SY = new Float32Array(N), SZ = new Float32Array(N);
+for (let i = 0; i < N; i++) {
+  const th = R(0, TAU), fi = R(-1, 1), d = R(1.0, 2.6);
+  SX[i] = TX[i] + d * Math.cos(th) * Math.sqrt(1 - fi * fi);
+  SY[i] = TY[i] + d * fi;
+  SZ[i] = TZ[i] + d * Math.sin(th) * Math.sqrt(1 - fi * fi) * 0.5;
+  DL[i] += R(0, 0.35);
+}
+
+// ---------- borboleta azul ----------
+const bor = { x: [], y: [], z: [], r: [], g: [], b: [] };
+function asa(cx, cz, ax, az, rot) {
+  const cr = Math.cos(rot), sr = Math.sin(rot), e = 0.0055;
+  for (let x = -ax; x <= ax; x += e) for (let z = -az; z <= az; z += e) {
+    const q = (x / ax) ** 2 + (z / az) ** 2;
+    if (q > 1) continue;
+    const t = Math.sqrt(q);
+    const wx = cx + x * cr - z * sr, wz = cz + x * sr + z * cr;
+    const ang = Math.atan2(Math.abs(wz), wx);
+    let cor = [mix(18, 70, t ** 0.7), mix(40, 175, t ** 0.7), mix(120, 255, t ** 0.7)];
+    if (Math.abs(Math.sin(ang * 9)) < 0.1 && t > 0.25) cor = cor.map(c0 => c0 * 0.45);
+    if (t > 0.86) cor = rnd() < 0.14 ? [235, 240, 255] : [12, 16, 32];
+    bor.x.push(wx); bor.y.push(0); bor.z.push(wz);
+    bor.r.push(cor[0]); bor.g.push(cor[1]); bor.b.push(cor[2]);
+  }
+}
+for (const lado of [-1, 1]) {
+  asa(0.055, 0.115 * lado, 0.075, 0.115, -0.45 * lado);
+  asa(-0.05, 0.085 * lado, 0.06, 0.08, 0.35 * lado);
+}
+for (let x = -0.08; x <= 0.09; x += 0.004) for (const z of [-0.004, 0, 0.004]) {
+  bor.x.push(x); bor.y.push(0.006); bor.z.push(z); bor.r.push(28); bor.g.push(28); bor.b.push(40);
+}
+for (const lado of [-1, 1]) for (let s = 0; s < 1; s += 0.04) {
+  bor.x.push(0.09 + s * 0.07); bor.y.push(s * 0.03); bor.z.push(lado * s * 0.05);
+  bor.r.push(30); bor.g.push(30); bor.b.push(45);
+}
+function bezier(t, p) {
+  const u = 1 - t;
+  return [0, 1, 2].map(i => u * u * u * p[0][i] + 3 * u * u * t * p[1][i] + 3 * u * t * t * p[2][i] + t * t * t * p[3][i]);
+}
+const VOO = [[-2.8, 0.1, 1.4], [-1.3, 2.0, 1.6], [1.4, 1.7, 0.7], [0.1, 1.2, 0.18]];
+
+// ---------- desenho ----------
+const tela = document.getElementById('tela'), ctx = tela.getContext('2d');
+const buf = document.createElement('canvas'), bctx = buf.getContext('2d');
+let W, H, BW, BH, img, cor32, zb, F, CX, CY;
+const D = 4.2;
+function medir() {
+  const r = tela.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+  W = tela.width = Math.round(r.width * dpr); H = tela.height = Math.round(r.height * dpr);
+  BW = 300; BH = Math.max(160, Math.round(BW * r.height / r.width));
+  buf.width = BW; buf.height = BH;
+  img = bctx.createImageData(BW, BH); cor32 = new Uint32Array(img.data.buffer); zb = new Float32Array(BW * BH);
+  const comCodigo = document.body.classList.contains('codigo');
+  F = Math.min((comCodigo ? 0.78 : 0.6) * BH / 2.4, 0.92 * BW / 2.0) * D; CX = BW / 2; CY = BH * (comCodigo ? 0.56 : 0.41);
+}
+window.addEventListener('resize', medir); medir();
+
+const petalas = [];
+for (let i = 0; i < 80; i++) petalas.push({ x: R(0, 1), y: R(-1, 1), v: R(0.014, 0.032), f: R(0, TAU), s: rnd() < 0.35 ? 3 : 2, frente: rnd() < 0.35, c: [R(222, 248), R(122, 165), R(142, 175)] });
+const brilhos = [];
+const estrelas = [];
+for (let i = 0; i < 50; i++) estrelas.push({ x: R(0, 1), y: R(0, 1), f: R(0, TAU) });
+
+function px(x, y, r, g, b, z) {
+  x |= 0; y |= 0;
+  if (x < 0 || y < 0 || x >= BW || y >= BH) return;
+  const k = y * BW + x;
+  if (z !== undefined) { if (z >= zb[k]) return; zb[k] = z; }
+  cor32[k] = 0xff000000 | (b << 16) | (g << 8) | r;
+}
+
+const L = norm(-0.45, 0.6, 0.65);
+const MEIO = norm(L[0], L[1], L[2] + 1);
+let tAnt = 0;
+function desenha(t) {
+  const dt = clamp((t - tAnt) * 60, 0, 3); tAnt = t;
+  cor32.fill(0); zb.fill(1e9);
+
+  // fundo: escuro quente, com raios de luz
+  const fundo = ctx.createRadialGradient(W * 0.5, H * 0.32, 0, W * 0.5, H * 0.45, H * 0.85);
+  fundo.addColorStop(0, '#2e1e13'); fundo.addColorStop(0.55, '#120b07'); fundo.addColorStop(1, '#030201');
+  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.filter = 'none';
+  ctx.fillStyle = fundo; ctx.fillRect(0, 0, W, H);
+  const luz = suave(4.5, 8, t);
+  if (luz > 0) {
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (let k = 0; k < 5; k++) {
+      const a = 0.52 + k * 0.11, pul = 0.6 + 0.4 * Math.sin(t * 0.7 + k * 1.7);
+      ctx.save(); ctx.translate(W * (0.55 + k * 0.12), -H * 0.05); ctx.rotate(a);
+      const g = ctx.createLinearGradient(-W * 0.06, 0, W * 0.06, 0);
+      g.addColorStop(0, 'rgba(255,210,150,0)'); g.addColorStop(0.5, `rgba(255,210,150,${0.075 * luz * pul})`); g.addColorStop(1, 'rgba(255,210,150,0)');
+      ctx.fillStyle = g; ctx.fillRect(-W * 0.06, 0, W * 0.12, H * 1.6); ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  for (const e of estrelas) {
+    const a = 0.5 + 0.5 * Math.sin(t * 2 + e.f);
+    if (a > 0.8) px(e.x * BW, e.y * BH, 255, 230, 200, 1e8);
+  }
+
+  // pétalas caindo
+  const chuva = suave(3.5, 7, t);
+  function petala(p) {
+    const y = ((p.y + t * p.v) % 1.15 + 1.15) % 1.15 - 0.08;
+    const x = p.x + 0.03 * Math.sin(t * 0.8 + p.f);
+    const bx = x * BW, by = y * BH, z = p.frente ? undefined : 9e8;
+    const virar = Math.sin(t * 3 + p.f);
+    const [r, g, b] = p.c, s = 0.8 + 0.2 * virar;
+    px(bx, by, r * s, g * s, b * s, z); px(bx + 1, by, r * 0.85, g * 0.85, b * 0.85, z);
+    if (p.s > 2 || virar > 0) px(bx, by + 1, r * 0.92, g * 0.92, b * 0.92, z);
+    if (p.s > 2) { px(bx + 1, by + 1, r, g, b, z); px(bx + 2, by + 1, r * 0.8, g * 0.8, b * 0.8, z); px(bx + 1, by + 2, r * 0.9, g * 0.9, b * 0.9, z); }
+  }
+  if (chuva > 0) petalas.forEach((p, i) => { if (!p.frente && i / petalas.length < chuva) petala(p); });
+
+  // o buquê
+  const giro = 0.9 * (1 - suave(0, 7.5, t)) + 0.3 * Math.sin(t * 0.42) * suave(4, 9, t);
+  const cy = Math.cos(giro), sy = Math.sin(giro), pit = 0.27, cp = Math.cos(pit), sp = Math.sin(pit);
+  const bob = 0.02 * Math.sin(t * 1.1);
+  function projeta(x, y, z) {
+    const x1 = x * cy + z * sy, z1 = -x * sy + z * cy;
+    const y2 = y * cp - z1 * sp, z2 = y * sp + z1 * cp;
+    const zc = D - z2;
+    return [CX + x1 * F / zc, CY - (y2 - 0.1 + bob) * F / zc, zc];
+  }
+  for (let i = 0; i < N; i++) {
+    const p = (t - DL[i]) / 1.8;
+    if (p <= 0) continue;
+    if (p < 0.55 && i % 3) continue;
+    let x = TX[i], y = TY[i], z = TZ[i], extra = 0;
+    if (p < 1) {
+      const e = 1 - Math.pow(1 - p, 3), gira = Math.sin(p * Math.PI) * 0.35;
+      x = mix(SX[i], TX[i], e) + gira * Math.sin(i); y = mix(SY[i], TY[i], e); z = mix(SZ[i], TZ[i], e) + gira * Math.cos(i);
+      extra = (1 - e) * 0.9;
+    }
+    const x1 = x * cy + z * sy, z1 = -x * sy + z * cy;
+    const y2 = y * cp - z1 * sp, z2 = y * sp + z1 * cp;
+    const zc = D - z2;
+    const sx = (CX + x1 * F / zc) | 0, sY = (CY - (y2 - 0.1 + bob) * F / zc) | 0;
+    if (sx < 0 || sY < 0 || sx >= BW - 1 || sY >= BH - 1) continue;
+    let nx = NX[i] * cy + NZ[i] * sy, nz0 = -NX[i] * sy + NZ[i] * cy;
+    let ny = NY[i] * cp - nz0 * sp, nz = NY[i] * sp + nz0 * cp;
+    if (nz < 0) { nx = -nx; ny = -ny; nz = -nz; }
+    const d = Math.max(0, nx * L[0] + ny * L[1] + nz * L[2]);
+    const esp = Math.pow(Math.max(0, nx * MEIO[0] + ny * MEIO[1] + nz * MEIO[2]), 18) * BR[i] * 95;
+    const borda = Math.pow(1 - nz, 3) * 40;
+    const luzp = 0.4 + 0.72 * d + extra;
+    const r = Math.min(255, CR[i] * luzp + esp + borda + extra * 90) | 0;
+    const g = Math.min(255, CG[i] * luzp + esp + borda * 0.75 + extra * 70) | 0;
+    const b = Math.min(255, CB[i] * luzp + esp + borda * 0.55 + extra * 80) | 0;
+    const c = 0xff000000 | (b << 16) | (g << 8) | r;
+    let k = sY * BW + sx;
+    if (zc < zb[k]) { zb[k] = zc; cor32[k] = c; }
+    if (zc < zb[k + 1]) { zb[k + 1] = zc; cor32[k + 1] = c; }
+    k += BW;
+    if (zc < zb[k]) { zb[k] = zc; cor32[k] = c; }
+    if (zc < zb[k + 1]) { zb[k + 1] = zc; cor32[k + 1] = c; }
+  }
+
+  // borboleta
+  const tb = (t - 7) / 4.5;
+  if (tb > 0) {
+    const pv = Math.min(1, tb), e = suave(0, 1, pv);
+    const pos = bezier(e, VOO), pos2 = bezier(Math.min(1, e + 0.01), VOO);
+    let rumo = Math.atan2(-(pos2[2] - pos[2]), pos2[0] - pos[0]);
+    if (tb >= 1) rumo = -0.5;
+    const bate = tb < 1 ? 0.95 * Math.sin(t * 15) : 0.55 + 0.5 * Math.sin(t * 2.3);
+    const cb = Math.cos(bate), sb = Math.sin(bate), cr = Math.cos(rumo), sr = Math.sin(rumo);
+    for (let i = 0; i < bor.x.length; i++) {
+      const bz = bor.z[i], lx = bor.x[i] * 1.35;
+      const ly = (bor.y[i] + Math.abs(bz) * sb) * 1.35, lz = bz * cb * 1.35;
+      const wx = pos[0] + lx * cr + lz * sr, wy = pos[1] + ly, wz = pos[2] - lx * sr + lz * cr;
+      const [sx, sY, zc] = projeta(wx, wy, wz);
+      const s = 0.8 + 0.25 * cb;
+      const r = Math.min(255, bor.r[i] * s) | 0, g = Math.min(255, bor.g[i] * s) | 0, b = Math.min(255, bor.b[i] * s) | 0;
+      px(sx, sY, r, g, b, zc); px(sx + 1, sY, r, g, b, zc);
+    }
+    if (tb < 1.05) {
+      const [sx, sY] = projeta(pos[0], pos[1], pos[2]);
+      for (let k = 0; k < 5; k++) brilhos.push({ x: sx, y: sY, vx: R(-0.5, 0.5), vy: R(-0.3, 0.6), v: 1 });
+    }
+  }
+  for (let i = brilhos.length - 1; i >= 0; i--) {
+    const b = brilhos[i];
+    b.x += b.vx * dt; b.y += b.vy * dt; b.v -= 0.018 * dt;
+    if (b.v <= 0) { brilhos.splice(i, 1); continue; }
+    px(b.x, b.y, 150 + 105 * b.v | 0, 200 + 55 * b.v | 0, 255);
+  }
+
+  if (chuva > 0) petalas.forEach((p, i) => { if (p.frente && i / petalas.length < chuva) petala(p); });
+
+  // brilho suave em volta das flores e cantos escurecidos
+  bctx.putImageData(img, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(buf, 0, 0, W, H);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.22; ctx.imageSmoothingEnabled = true;
+  ctx.filter = `blur(${Math.round(W / 60)}px)`; ctx.drawImage(buf, 0, 0, W, H);
+  ctx.restore();
+  const vin = ctx.createRadialGradient(W / 2, H * 0.45, H * 0.3, W / 2, H * 0.45, H * 0.75);
+  vin.addColorStop(0, 'rgba(0,0,0,0)'); vin.addColorStop(1, 'rgba(0,0,0,0.55)');
+  ctx.fillStyle = vin; ctx.fillRect(0, 0, W, H);
+
+  if (window.digita) window.digita(t);
+  if (window.mensagem) window.mensagem(t);
+}
+
+const GRAVANDO = new URLSearchParams(location.search).has('gravar');
+let inicio = performance.now();
+function quadro(agora) { desenha((agora - inicio) / 1000); requestAnimationFrame(quadro); }
+if (!GRAVANDO) requestAnimationFrame(quadro);
+window.desenha = desenha;
+tela.addEventListener('click', () => { inicio = performance.now(); brilhos.length = 0; });
+</script>
+
+<script>
+// ---------- painel de código digitando ----------
+(function () {
+  const nome = new URLSearchParams(location.search).get('para');
+  document.getElementById('rotulo').textContent = 'para ' + (nome || 'Manu') + ' 🌷';
+  const fonte = document.getElementById('fonte').textContent.replace(/^\s*\n/, '');
+  const el = document.getElementById('codigo'), painel = document.getElementById('painel');
+  const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const re = /(\/\/.*$)|('[^']*'?|`[^`]*`?)|\b(const|let|function|return|for|if|else|of|new|continue)\b|\b(\d+\.?\d*)\b|\b(Math|Float32Array|ponto|norm|mix|suave|ruido)\b/gm;
+  function cor(linha) {
+    let out = '', ult = 0;
+    linha.replace(re, (m, co, st, kw, nu, fn, i) => {
+      out += esc(linha.slice(ult, i));
+      const c = co ? 'co' : st ? 'st' : kw ? 'kw' : nu ? 'nu' : 'fn';
+      out += `<span class="${c}">${esc(m)}</span>`; ult = i + m.length; return m;
+    });
+    return out + esc(linha.slice(ult));
+  }
+  // mensagem que aparece devagar depois do buquê
+  const LINHAS = ['Manu,', 'só passei pra te deixar umas flores', 'sem pressa, no seu tempo', 'tô por aqui'];
+  const caixa = document.getElementById('msg');
+  caixa.innerHTML = LINHAS.map((_, i) => `<div class="${i ? '' : 'nome'}"></div>`).join('');
+  const divs = [...caixa.children];
+  window.mensagem = function (t) {
+    let n = Math.max(0, Math.floor((t - 12.5) * 14));
+    LINHAS.forEach((l, i) => {
+      const mostra = l.slice(0, Math.max(0, n));
+      if (divs[i].textContent !== mostra) divs[i].textContent = mostra;
+      n -= l.length + 8;
+    });
+  };
+  let ultimo = -1;
+  window.digita = function (t) {
+    const pos = Math.floor(t * 260) % fonte.length;
+    if (pos === ultimo) return; ultimo = pos;
+    const linhas = fonte.slice(0, pos).split('\n');
+    const cabem = Math.max(4, Math.floor((painel.clientHeight - 30) / 15.2));
+    const ini = Math.max(0, linhas.length - cabem);
+    const piscar = Math.floor(t * 2) % 2 ? '' : '<span class="cur"></span>';
+    el.innerHTML = linhas.slice(ini).map((l, i) =>
+      `<span class="ln">${300 + ini + i}</span>${cor(l)}` + (ini + i === linhas.length - 1 ? piscar : '')
+    ).join('\n');
+  };
+})();
+</script>
+</body>
+</html>
